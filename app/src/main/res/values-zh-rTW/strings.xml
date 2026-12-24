@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">終極井字遊戲</string>
+    <string name="app_subtitle">9×9 策略棋盤 · 官方標準規則</string>
+
+    <!-- Common -->
+    <string name="action_back">返回</string>
+    <string name="action_close">關閉</string>
+    <string name="action_retry">重試</string>
+    <string name="action_reset_data">重置存檔資料</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_confirm">確認</string>
+    <string name="action_rules">規則</string>
+    <string name="action_settings">設定</string>
+    <string name="loading_message">正在載入遊戲資料…</string>
+    <string name="error_load_title">無法讀取存檔資料</string>
+    <string name="error_load_message">本機設定或未完對局資料讀取失敗，您可以重試或重置存檔。</string>
+
+    <!-- Home -->
+    <string name="home_resume_title">繼續未完對局</string>
+    <string name="home_resume_subtitle_pvp">雙人同機 · 第 %1$d 手 · 輪到 %2$s</string>
+    <string name="home_resume_subtitle_pve">對戰 AI（%1$s）· 第 %2$d 手 · 輪到 %3$s</string>
+    <string name="home_resume_cta">繼續</string>
+    <string name="home_new_game_section">開始新對局</string>
+    <string name="home_mode_pve">單人對戰 AI</string>
+    <string name="home_mode_pvp">本機雙人對戰</string>
+    <string name="home_difficulty_label">AI 難度</string>
+    <string name="difficulty_easy">簡單</string>
+    <string name="difficulty_medium">中等</string>
+    <string name="difficulty_hard">困難</string>
+    <string name="home_side_label">選擇執子</string>
+    <string name="side_x_first">X（先手）</string>
+    <string name="side_o_second">O（後手）</string>
+    <string name="home_start_button">開始對戰</string>
+    <string name="home_stats_title">對戰紀錄</string>
+    <string name="home_stats_empty">目前尚無完賽紀錄。完成一場對局後將自動統計勝、平、負成績。</string>
+    <string name="home_stats_pve_label">對戰 AI</string>
+    <string name="home_stats_pvp_label">雙人同機</string>
+    <string name="home_stats_online_label">線上對戰</string>
+    <string name="home_online_card_title">線上連網對戰</string>
+    <string name="home_online_card_subtitle">大廳公開配對，或建立私人房邀請好友</string>
+    <string name="home_online_card_cta">進入大廳</string>
+    <string name="stats_wins_format">%1$d 勝</string>
+    <string name="stats_draws_format">%1$d 平</string>
+    <string name="stats_losses_format">%1$d 敗</string>
+    <string name="stats_x_wins_format">X 勝 %1$d</string>
+    <string name="stats_o_wins_format">O 勝 %1$d</string>
+
+    <!-- Game Screen -->
+    <string name="game_title_pvp">本機雙人對戰</string>
+    <string name="game_title_pve">對戰 AI · %1$s</string>
+    <string name="game_turn_x">輪到玩家 X</string>
+    <string name="game_turn_o">輪到玩家 O</string>
+    <string name="game_turn_your">輪到你了（%1$s）</string>
+    <string name="game_turn_ai_thinking">AI（%1$s）思考中…</string>
+    <string name="game_hint_first_move">開局第一手 — 可下在全場任意格</string>
+    <string name="game_hint_free_move">自由步 — 可下在任一未關閉小棋盤</string>
+    <string name="game_hint_target_board">請下在「%1$s」小棋盤</string>
+    <string name="game_status_won_x">玩家 X 獲勝！</string>
+    <string name="game_status_won_o">玩家 O 獲勝！</string>
+    <string name="game_status_you_win">你贏了！</string>
+    <string name="game_status_ai_wins">AI 獲勝</string>
+    <string name="game_status_draw">雙方平手</string>
+    <string name="game_move_count">第 %1$d 手</string>
+    <string name="game_action_undo">悔棋</string>
+    <string name="game_action_restart">重開</string>
+    <string name="game_restart_confirm_title">確定重新開始？</string>
+    <string name="game_restart_confirm_body">目前的棋盤進度將會清除。</string>
+    <string name="game_result_play_again">再來一局</string>
+    <string name="game_result_back_home">回首頁</string>
+    <string name="game_result_view_board">檢視棋盤</string>
+    <string name="game_result_subtitle_win">共歷經 %1$d 手，成功在大棋盤連成三個小棋盤！</string>
+    <string name="game_result_subtitle_draw">共歷經 %1$d 手，已無任何可落子的開放小棋盤。</string>
+    <string name="game_free_move_badge">自由步</string>
+    <string name="game_draw_board_label">平手</string>
+    <string name="game_error_no_match">無法還原對局狀態。</string>
+
+    <!-- Board Positions (0..8) -->
+    <string name="pos_top_left">左上</string>
+    <string name="pos_top_center">上中</string>
+    <string name="pos_top_right">右上</string>
+    <string name="pos_middle_left">左中</string>
+    <string name="pos_center">中央</string>
+    <string name="pos_middle_right">右中</string>
+    <string name="pos_bottom_left">左下</string>
+    <string name="pos_bottom_center">下中</string>
+    <string name="pos_bottom_right">右下</string>
+
+    <!-- Accessibility -->
+    <string name="a11y_cell_empty_playable">%1$s小棋盤，%2$s格，空，可落子</string>
+    <string name="a11y_cell_empty_locked">%1$s小棋盤，%2$s格，空，目前不可落子</string>
+    <string name="a11y_cell_occupied">%1$s小棋盤，%2$s格，已落子 %3$s</string>
+    <string name="a11y_board_won">%1$s小棋盤由 %2$s 獲勝</string>
+    <string name="a11y_board_draw">%1$s小棋盤平手</string>
+
+    <!-- Rules Sheet -->
+    <string name="rules_title">官方標準規則</string>
+    <string name="rules_source_badge">Wikipedia 標準規則</string>
+    <string name="rules_step1_title">1. 你的落點決定對手去向</string>
+    <string name="rules_step1_body">X 先手可下在全場 81 格任一位置。之後每一手在小棋盤中的相對位置，會強制指定對手下一手必須下在大棋盤對應位置的小棋盤內。</string>
+    <string name="rules_step2_title">2. 贏下小棋盤即永久關閉</string>
+    <string name="rules_step2_body">在任一小棋盤連成三格（橫、直、斜）即可贏得該小盤並標記為大 X 或大 O，隨後該小盤立即關閉。若 9 格填滿無人連線則判定平手，不歸屬任何一方。</string>
+    <string name="rules_step3_title">3. 被送往已關閉小盤 ＝ 自由步</string>
+    <string name="rules_step3_body">若你被指定的目標小棋盤已經分出勝負或已填滿平手，你將獲得「自由步」，可自由下在全場任一尚未關閉小棋盤的空格。</string>
+    <string name="rules_step4_title">4. 大棋盤三連勝即贏得整場</string>
+    <string name="rules_step4_body">率先將贏得的小棋盤在大棋盤上連成一線者獲勝；若場上已無可下步且無人連線，則整場判定平手。</string>
+
+    <!-- Settings Sheet -->
+    <string name="settings_title">設定</string>
+    <string name="settings_theme_label">外觀主題</string>
+    <string name="theme_system">跟隨系統</string>
+    <string name="theme_light">淺色</string>
+    <string name="theme_dark">深色</string>
+    <string name="settings_haptics_label">震動回饋</string>
+    <string name="settings_haptics_desc">落子與贏下小棋盤時提供輕微觸覺回饋</string>
+    <string name="settings_clear_stats">清除對戰紀錄</string>
+    <string name="settings_clear_stats_confirm">確定清除所有已記錄的勝、平、負統計？</string>
+
+    <!-- Online Multiplayer (No technical jargon) -->
+    <string name="online_lobby_title">線上連網對戰</string>
+    <string name="online_line_primary">對戰主線路</string>
+    <string name="online_line_backup">備用線路</string>
+    <string name="online_status_connecting">正在連線至%1$s…</string>
+    <string name="online_status_switching">切換至%1$s中…</string>
+    <string name="online_status_connected">%1$s · 連線正常</string>
+    <string name="online_status_disconnected">網路已中斷</string>
+    <string name="online_status_reconnecting">重新連線中…</string>
+    <string name="online_status_error">無法連線至線上對戰服務，請確認網路狀態後重試。</string>
+    <string name="online_nickname_label">玩家暱稱</string>
+    <string name="online_nickname_placeholder">請輸入您的暱稱</string>
+    <string name="online_default_nickname">玩家 %1$s</string>
+    <string name="online_create_section">建立房間</string>
+    <string name="online_room_public">公開房</string>
+    <string name="online_room_private">私人房</string>
+    <string name="online_room_public_hint">自動顯示於大廳缺人清單，開放線上玩家一鍵參戰。</string>
+    <string name="online_room_private_hint">不公開顯示，透過 6 碼房號或分享連結邀請好友加入。</string>
+    <string name="online_create_button">建立房間</string>
+    <string name="online_join_private_section">加入私人房</string>
+    <string name="online_room_code_label">6 碼房號</string>
+    <string name="online_join_button">加入</string>
+    <string name="online_open_rooms_title">缺人房間清單</string>
+    <string name="online_open_rooms_empty">目前沒有等待中的公開房，立即建立一間開打吧！</string>
+    <string name="online_open_rooms_join_cta">參戰</string>
+    <string name="online_open_rooms_host_label">房主：%1$s</string>
+    <string name="online_waiting_public_title">等待對手參戰中…</string>
+    <string name="online_waiting_public_body">您的公開房已上架至大廳清單，有玩家點擊參戰將立即自動開局。</string>
+    <string name="online_waiting_private_title">私人房已建立</string>
+    <string name="online_waiting_private_body">請將下方 6 碼房號或邀請連結分享給好友：</string>
+    <string name="online_copy_code">複製房號</string>
+    <string name="online_share_invite">分享邀請</string>
+    <string name="online_code_copied">已複製房號</string>
+    <string name="online_share_subject">終極井字遊戲線上對戰邀請</string>
+    <string name="online_share_message">快來跟我玩終極井字遊戲！私人房號：%1$s\n%2$s</string>
+    <string name="online_cancel_room">取消房間</string>
+    <string name="online_handshaking">正在線上公平配對先後手…</string>
+    <string name="online_rejoin_banner_title">有未結束的線上對局</string>
+    <string name="online_rejoin_banner_body">對手：%1$s · 第 %2$d 手 · %3$d 秒內可重返</string>
+    <string name="online_rejoin_cta">回到原房間</string>
+    <string name="online_abandon_cta">放棄</string>
+    <string name="online_game_title">線上對戰</string>
+    <string name="online_turn_opponent">輪到 %1$s（%2$s）</string>
+    <string name="online_opponent_online">%1$s · 在線</string>
+    <string name="online_opponent_away">%1$s 暫離 · %2$d 秒後自動判勝</string>
+    <string name="online_opponent_disconnected">%1$s 連線中斷 · %2$d 秒後自動判勝</string>
+    <string name="online_action_resign">認輸</string>
+    <string name="online_resign_confirm_title">確定認輸離開對局？</string>
+    <string name="online_resign_confirm_body">認輸後對手將立即獲勝並結束本局。</string>
+    <string name="online_status_opponent_resigned">對手「%1$s」已放棄對局，您獲勝！</string>
+    <string name="online_status_timeout_win">對手逾時未歸，您獲勝！</string>
+    <string name="online_status_you_resigned">您已認輸。</string>
+    <string name="online_status_opponent_wins">%1$s 獲勝！</string>
+    <string name="online_rematch_request">再戰一局</string>
+    <string name="online_rematch_waiting">等待對手回應…</string>
+    <string name="online_rematch_accept">接受再戰</string>
+    <string name="online_rematch_prompt">%1$s 邀請您再戰一局！</string>
+    <string name="online_back_lobby">回大廳</string>
+    <string name="online_syncing_board">正在同步棋盤狀態…</string>
+    <string name="online_invalid_room_code">請輸入正確的 6 碼房號。</string>
+</resources>
