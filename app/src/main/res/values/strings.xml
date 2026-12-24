@@ -62,6 +62,12 @@
     <string name="game_status_ai_wins">AI Wins</string>
     <string name="game_status_draw">Match Drawn</string>
     <string name="game_move_count">Move %1$d</string>
+    <string name="game_turn_timer_seconds">%1$ds</string>
+    <string name="game_turn_timer_a11y">%1$d seconds remaining</string>
+    <string name="game_status_timeout_x">Time\'s Up — Player O Wins!</string>
+    <string name="game_status_timeout_o">Time\'s Up — Player X Wins!</string>
+    <string name="game_status_you_timeout">Time\'s Up — AI Wins</string>
+    <string name="game_result_subtitle_timeout">Turn timer expired after %1$d moves.</string>
     <string name="game_action_undo">Undo</string>
     <string name="game_action_restart">Restart</string>
     <string name="game_restart_confirm_title">Restart this match?</string>
@@ -167,6 +173,8 @@
     <string name="online_resign_confirm_body">Your opponent will immediately win the match.</string>
     <string name="online_status_opponent_resigned">Opponent \"%1$s\" abandoned the match. You win!</string>
     <string name="online_status_timeout_win">Opponent timed out. You win!</string>
+    <string name="online_status_turn_timeout_win">Opponent ran out of time. You win!</string>
+    <string name="online_status_turn_timeout_loss">Time\'s up! You ran out of time.</string>
     <string name="online_status_you_resigned">You resigned the match.</string>
     <string name="online_status_opponent_wins">%1$s Wins!</string>
     <string name="online_rematch_request">Rematch</string>

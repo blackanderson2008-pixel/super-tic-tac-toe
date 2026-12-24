@@ -76,6 +76,7 @@ data class SavedOnlineSession(
     val opponentClientId: String,
     val moves: List<Move> = emptyList(),
     val updatedAtMs: Long,
+    val turnStartedAtMs: Long = updatedAtMs,
 ) {
     fun remainingRejoinSeconds(nowMs: Long = System.currentTimeMillis()): Int {
         val elapsed = (nowMs - updatedAtMs).coerceAtLeast(0L)

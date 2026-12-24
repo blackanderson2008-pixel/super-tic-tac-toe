@@ -65,6 +65,7 @@ import com.jchuang1977.supertictactoe.ui.game.GameHapticEvent
 import com.jchuang1977.supertictactoe.ui.game.components.GlobalBoardView
 import com.jchuang1977.supertictactoe.ui.game.components.PlayerMarkCanvas
 import com.jchuang1977.supertictactoe.ui.game.components.RulesBottomSheet
+import com.jchuang1977.supertictactoe.ui.game.components.TurnTimerChip
 import com.jchuang1977.supertictactoe.ui.game.components.boardPositionNameRes
 import com.jchuang1977.supertictactoe.ui.settings.SettingsBottomSheet
 import com.jchuang1977.supertictactoe.ui.theme.SuperTttTheme
@@ -380,9 +381,11 @@ private fun OnlineTurnBanner(
     val primaryLine = when (match.endReason) {
         OnlineMatchEndReason.NORMAL_WIN ->
             if (match.winnerSide == match.mySide) stringResource(R.string.game_status_you_win)
-            else stringResource(R.string.online_turn_opponent, match.opponentNickname, activePlayer.name)
+            else stringResource(R.string.online_status_opponent_wins, match.opponentNickname)
         OnlineMatchEndReason.NORMAL_DRAW -> stringResource(R.string.game_status_draw)
         OnlineMatchEndReason.OPPONENT_TIMEOUT -> stringResource(R.string.online_status_timeout_win)
+        OnlineMatchEndReason.OPPONENT_TURN_TIMEOUT -> stringResource(R.string.online_status_turn_timeout_win)
+        OnlineMatchEndReason.YOU_TURN_TIMEOUT -> stringResource(R.string.online_status_turn_timeout_loss)
         OnlineMatchEndReason.YOU_RESIGNED -> stringResource(R.string.online_status_you_resigned)
         OnlineMatchEndReason.OPPONENT_RESIGNED -> stringResource(
             R.string.online_status_opponent_resigned,
@@ -473,18 +476,26 @@ private fun OnlineTurnBanner(
                 )
             }
 
-            if (state.isFreeMove && !match.isMatchFinished) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = gameColors.activeBoardBadgeBg,
-                ) {
-                    Text(
-                        text = stringResource(R.string.game_free_move_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = gameColors.activeBoardBadgeText,
-                        modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs),
-                    )
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                if (!match.isMatchFinished) {
+                    TurnTimerChip(secondsLeft = match.turnRemainingSeconds)
+                }
+                if (state.isFreeMove && !match.isMatchFinished) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = gameColors.activeBoardBadgeBg,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.game_free_move_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = gameColors.activeBoardBadgeText,
+                            modifier = Modifier.padding(horizontal = spacing.sm, vertical = 2.dp),
+                        )
+                    }
                 }
             }
         }
@@ -681,6 +692,8 @@ private fun OnlineResultDialog(
             else stringResource(R.string.online_status_opponent_wins, match.opponentNickname)
         OnlineMatchEndReason.NORMAL_DRAW -> stringResource(R.string.game_status_draw)
         OnlineMatchEndReason.OPPONENT_TIMEOUT -> stringResource(R.string.online_status_timeout_win)
+        OnlineMatchEndReason.OPPONENT_TURN_TIMEOUT -> stringResource(R.string.online_status_turn_timeout_win)
+        OnlineMatchEndReason.YOU_TURN_TIMEOUT -> stringResource(R.string.online_status_turn_timeout_loss)
         OnlineMatchEndReason.YOU_RESIGNED -> stringResource(R.string.online_status_you_resigned)
         OnlineMatchEndReason.OPPONENT_RESIGNED -> stringResource(
             R.string.online_status_opponent_resigned,

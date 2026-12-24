@@ -62,6 +62,7 @@ class GameViewModelTest {
             preferencesRepository = prefsRepo,
             ai = DeterministicAi(),
             aiMinDelayMs = 0L,
+            turnTimerEnabled = false,
         )
         advanceUntilIdle()
 
@@ -98,6 +99,7 @@ class GameViewModelTest {
             preferencesRepository = prefsRepo,
             ai = DeterministicAi(),
             aiMinDelayMs = 0L,
+            turnTimerEnabled = false,
         )
         advanceUntilIdle()
 
@@ -137,6 +139,7 @@ class GameViewModelTest {
             preferencesRepository = prefsRepo,
             ai = slowAi,
             aiMinDelayMs = 0L,
+            turnTimerEnabled = false,
         )
         advanceUntilIdle()
 
@@ -149,6 +152,30 @@ class GameViewModelTest {
         assertEquals(0, content.gameState.moveCount)
         assertFalse(content.isAiThinking)
         assertEquals(Player.X, content.gameState.currentPlayer)
+    }
+
+    @Test
+    fun turnTimer_expiresAfter30SecondsAndAwardsTimeoutWinToOpponent() = runTest {
+        val matchRepo = FakeMatchRepository()
+        val prefsRepo = FakePreferencesRepository()
+        val vm = GameViewModel(
+            initialConfig = GameConfig(mode = GameMode.PVP),
+            resumeSaved = false,
+            matchRepository = matchRepo,
+            preferencesRepository = prefsRepo,
+            ai = DeterministicAi(),
+            aiMinDelayMs = 0L,
+            turnTimerEnabled = true,
+            turnTimeLimitSeconds = 30,
+        )
+        advanceUntilIdle()
+
+        val ended = vm.uiState.value as GameUiState.Content
+        assertEquals(0, ended.turnRemainingSeconds)
+        assertEquals(Player.O, ended.timeoutWinner)
+        assertTrue(ended.isMatchEnded)
+        assertTrue(ended.showResultDialog)
+        assertEquals(1, matchRepo.recordedResults)
     }
 
     private class DeterministicAi : UltimateTttAi {
@@ -185,7 +212,7 @@ class GameViewModelTest {
         override suspend fun clearOngoingMatch() {
             saved = null
         }
-        override suspend fun recordMatchResult(state: GameState) {
+        override suspend fun recordMatchResult(state: GameState, timeoutWinner: Player?) {
             recordedResults++
             saved = null
         }

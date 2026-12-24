@@ -33,7 +33,7 @@ interface MatchRepository {
     suspend fun loadSavedMatch(): SavedMatch?
     suspend fun saveOngoingMatch(state: GameState)
     suspend fun clearOngoingMatch()
-    suspend fun recordMatchResult(state: GameState)
+    suspend fun recordMatchResult(state: GameState, timeoutWinner: Player? = null)
     suspend fun loadActiveOnlineSession(nowMs: Long = System.currentTimeMillis()): SavedOnlineSession?
     suspend fun saveOnlineSession(session: SavedOnlineSession)
     suspend fun clearOnlineSession()
@@ -106,31 +106,30 @@ class DataStoreMatchRepository(
         }
     }
 
-    override suspend fun recordMatchResult(state: GameState) {
-        if (state.status is GameStatus.InProgress) return
+    override suspend fun recordMatchResult(state: GameState, timeoutWinner: Player?) {
+        val effectiveWinner: Player? = when (val status = state.status) {
+            is GameStatus.Won -> status.winner
+            GameStatus.Draw -> null
+            GameStatus.InProgress -> timeoutWinner ?: return
+        }
+        val isDraw = state.status is GameStatus.Draw && timeoutWinner == null
         dataStore.edit { prefs ->
             val current = prefs[Keys.MATCH_STATS_JSON]?.let { raw ->
                 runCatching { json.decodeFromString<MatchStats>(raw) }.getOrDefault(MatchStats())
             } ?: MatchStats()
 
             val updated = when (state.config.mode) {
-                GameMode.PVE -> when (val status = state.status) {
-                    is GameStatus.Won -> if (status.winner == state.config.humanPlayer) {
-                        current.copy(pveWins = current.pveWins + 1)
-                    } else {
-                        current.copy(pveLosses = current.pveLosses + 1)
-                    }
-                    GameStatus.Draw -> current.copy(pveDraws = current.pveDraws + 1)
-                    GameStatus.InProgress -> current
+                GameMode.PVE -> when {
+                    isDraw -> current.copy(pveDraws = current.pveDraws + 1)
+                    effectiveWinner == state.config.humanPlayer -> current.copy(pveWins = current.pveWins + 1)
+                    effectiveWinner != null -> current.copy(pveLosses = current.pveLosses + 1)
+                    else -> current
                 }
-                GameMode.PVP -> when (val status = state.status) {
-                    is GameStatus.Won -> if (status.winner == Player.X) {
-                        current.copy(pvpXWins = current.pvpXWins + 1)
-                    } else {
-                        current.copy(pvpOWins = current.pvpOWins + 1)
-                    }
-                    GameStatus.Draw -> current.copy(pvpDraws = current.pvpDraws + 1)
-                    GameStatus.InProgress -> current
+                GameMode.PVP -> when {
+                    isDraw -> current.copy(pvpDraws = current.pvpDraws + 1)
+                    effectiveWinner == Player.X -> current.copy(pvpXWins = current.pvpXWins + 1)
+                    effectiveWinner == Player.O -> current.copy(pvpOWins = current.pvpOWins + 1)
+                    else -> current
                 }
             }
 

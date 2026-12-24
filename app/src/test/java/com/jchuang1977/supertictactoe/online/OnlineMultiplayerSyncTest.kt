@@ -11,6 +11,7 @@ import com.jchuang1977.supertictactoe.data.model.SavedMatch
 import com.jchuang1977.supertictactoe.data.model.SavedOnlineSession
 import com.jchuang1977.supertictactoe.domain.engine.UltimateTttEngine
 import com.jchuang1977.supertictactoe.domain.model.GameState
+import com.jchuang1977.supertictactoe.domain.model.Player
 import com.jchuang1977.supertictactoe.online.protocol.OnlineJson
 import com.jchuang1977.supertictactoe.online.protocol.OnlineTopics
 import com.jchuang1977.supertictactoe.online.protocol.PresenceMsg
@@ -237,7 +238,7 @@ class OnlineMultiplayerSyncTest {
         override suspend fun loadSavedMatch(): SavedMatch? = null
         override suspend fun saveOngoingMatch(state: GameState) = Unit
         override suspend fun clearOngoingMatch() = Unit
-        override suspend fun recordMatchResult(state: GameState) = Unit
+        override suspend fun recordMatchResult(state: GameState, timeoutWinner: Player?) = Unit
         override suspend fun loadActiveOnlineSession(nowMs: Long): SavedOnlineSession? = null
         override suspend fun saveOnlineSession(session: SavedOnlineSession) = Unit
         override suspend fun clearOnlineSession() = Unit

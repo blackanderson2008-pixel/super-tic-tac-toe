@@ -70,6 +70,8 @@ enum class OnlineMatchEndReason {
     OPPONENT_RESIGNED,
     YOU_RESIGNED,
     OPPONENT_TIMEOUT,
+    OPPONENT_TURN_TIMEOUT,
+    YOU_TURN_TIMEOUT,
 }
 
 @Immutable
@@ -94,6 +96,7 @@ data class OnlineMatchState(
     val gameState: GameState,
     val opponentPresence: OpponentPresenceKind = OpponentPresenceKind.ONLINE,
     val opponentTimeoutSeconds: Int? = null,
+    val turnRemainingSeconds: Int = OnlineMultiplayerManager.TURN_TIME_LIMIT_SECONDS,
     val isSyncing: Boolean = false,
     val endReason: OnlineMatchEndReason? = null,
     val winnerSide: Player? = null,
@@ -124,6 +127,8 @@ class OnlineMultiplayerManager(
     private val matchRepository: MatchRepository,
 ) {
     companion object {
+        const val TURN_TIME_LIMIT_SECONDS = 30
+        private const val OPPONENT_TURN_GRACE_SECONDS = 2
         private const val HEARTBEAT_INTERVAL_MS = 4_000L
         private const val PUBLIC_ROOM_BROADCAST_MS = 4_000L
         private const val ROOM_PRUNE_INTERVAL_MS = 3_000L
@@ -197,6 +202,9 @@ class OnlineMultiplayerManager(
 
     @Volatile
     private var timeoutStartedAtMs: Long? = null
+
+    @Volatile
+    private var turnStartedAtMs: Long = 0L
 
     init {
         scope.launch {
@@ -400,6 +408,9 @@ class OnlineMultiplayerManager(
             return false
         }
 
+        val restoredTurnStart = session.turnStartedAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+        turnStartedAtMs = restoredTurnStart
+        val initialTurnLeft = computeTurnRemainingSeconds(restoredTurnStart)
         val match = OnlineMatchState(
             role = session.role,
             roomId = session.roomId,
@@ -412,6 +423,7 @@ class OnlineMultiplayerManager(
             opponentNickname = session.opponentNickname,
             opponentClientId = session.opponentClientId,
             gameState = replayed,
+            turnRemainingSeconds = initialTurnLeft,
             isSyncing = true,
         )
         _activeMatch.value = match
@@ -475,7 +487,11 @@ class OnlineMultiplayerManager(
         val localBoardJustWon = prevState.boards[boardIndex].status is LocalBoardStatus.Open &&
             nextState.boards[boardIndex].status is LocalBoardStatus.Won
 
-        val updatedMatch = applyStateToMatch(match, nextState)
+        turnStartedAtMs = System.currentTimeMillis()
+        val updatedMatch = applyStateToMatch(
+            match.copy(turnRemainingSeconds = TURN_TIME_LIMIT_SECONDS),
+            nextState,
+        )
         _activeMatch.value = updatedMatch
         _events.tryEmit(OnlineUiEvent.MoveHaptic(localBoardJustWon, nextState.isFinished))
 
@@ -794,6 +810,21 @@ class OnlineMultiplayerManager(
                 _events.tryEmit(OnlineUiEvent.OpponentResignedBackToLobby(oppName))
             }
 
+            ControlType.TURN_TIMEOUT -> {
+                if (active == null || active.isMatchFinished) return
+                if (ctrl.matchId.isNotEmpty() && ctrl.matchId != active.matchId) return
+                stopMatchWatchdogs()
+                val finished = active.copy(
+                    turnRemainingSeconds = 0,
+                    endReason = OnlineMatchEndReason.OPPONENT_TURN_TIMEOUT,
+                    winnerSide = active.mySide,
+                    opponentTimeoutSeconds = null,
+                )
+                _activeMatch.value = finished
+                _events.tryEmit(OnlineUiEvent.MoveHaptic(isLocalWin = false, isMatchEnd = true))
+                recordOutcomeOnce(active.matchId, OnlineOutcome.WIN)
+            }
+
             ControlType.REMATCH_REQ -> {
                 if (active == null || !active.isMatchFinished) return
                 if (ctrl.matchId != active.matchId) return
@@ -859,9 +890,13 @@ class OnlineMultiplayerManager(
 
         syncTimeoutJob?.cancel()
         moveRetryJob?.cancel()
+        turnStartedAtMs = System.currentTimeMillis()
         val localBoardJustWon = current.boards[msg.boardIndex].status is LocalBoardStatus.Open &&
             nextState.boards[msg.boardIndex].status is LocalBoardStatus.Won
-        val updatedMatch = applyStateToMatch(match.copy(isSyncing = false), nextState)
+        val updatedMatch = applyStateToMatch(
+            match.copy(isSyncing = false, turnRemainingSeconds = TURN_TIME_LIMIT_SECONDS),
+            nextState,
+        )
         _activeMatch.value = updatedMatch
         _events.tryEmit(OnlineUiEvent.MoveHaptic(localBoardJustWon, nextState.isFinished))
         persistOrFinalizeMatch(updatedMatch)
@@ -891,7 +926,19 @@ class OnlineMultiplayerManager(
                         UltimateTttEngine.replay(GameConfig(mode = GameMode.PVP), msg.moves)
                     }.getOrNull()
                     if (replayed != null) {
-                        val updated = applyStateToMatch(match.copy(isSyncing = false), replayed)
+                        val advanced = replayed.moveCount > match.gameState.moveCount
+                        if (advanced) {
+                            turnStartedAtMs = System.currentTimeMillis()
+                        }
+                        val base = match.copy(
+                            isSyncing = false,
+                            turnRemainingSeconds = if (advanced) {
+                                TURN_TIME_LIMIT_SECONDS
+                            } else {
+                                match.turnRemainingSeconds
+                            },
+                        )
+                        val updated = applyStateToMatch(base, replayed)
                         _activeMatch.value = updated
                         persistOrFinalizeMatch(updated)
                         return
@@ -1025,6 +1072,7 @@ class OnlineMultiplayerManager(
 
         val mySide = if (role == OnlineRole.HOST) hostSide else hostSide.opponent()
         val initialState = UltimateTttEngine.newGame(GameConfig(mode = GameMode.PVP))
+        turnStartedAtMs = System.currentTimeMillis()
         val match = OnlineMatchState(
             role = role,
             roomId = roomId,
@@ -1037,6 +1085,7 @@ class OnlineMultiplayerManager(
             opponentNickname = opponentName,
             opponentClientId = opponentId,
             gameState = initialState,
+            turnRemainingSeconds = TURN_TIME_LIMIT_SECONDS,
             rematchStatus = RematchStatus.NONE,
         )
         _activeMatch.value = match
@@ -1073,8 +1122,10 @@ class OnlineMultiplayerManager(
                     if (match.winnerSide == match.mySide) OnlineOutcome.WIN else OnlineOutcome.LOSS
                 OnlineMatchEndReason.NORMAL_DRAW -> OnlineOutcome.DRAW
                 OnlineMatchEndReason.OPPONENT_RESIGNED,
-                OnlineMatchEndReason.OPPONENT_TIMEOUT -> OnlineOutcome.WIN
-                OnlineMatchEndReason.YOU_RESIGNED -> OnlineOutcome.LOSS
+                OnlineMatchEndReason.OPPONENT_TIMEOUT,
+                OnlineMatchEndReason.OPPONENT_TURN_TIMEOUT -> OnlineOutcome.WIN
+                OnlineMatchEndReason.YOU_RESIGNED,
+                OnlineMatchEndReason.YOU_TURN_TIMEOUT -> OnlineOutcome.LOSS
                 null -> return
             }
             recordOutcomeOnce(match.matchId, outcome)
@@ -1100,6 +1151,7 @@ class OnlineMultiplayerManager(
                     opponentClientId = match.opponentClientId,
                     moves = match.gameState.moveHistory,
                     updatedAtMs = System.currentTimeMillis(),
+                    turnStartedAtMs = turnStartedAtMs,
                 ),
             )
         } catch (e: CancellationException) {
@@ -1157,7 +1209,7 @@ class OnlineMultiplayerManager(
             }
         }
 
-        // Two-stage timeout watchdog: 10s silence or away/offline -> 30s countdown (§1.5)
+        // Combined 1s watchdog: 30s per-turn countdown + two-stage disconnect timeout (§1.5, §1.6)
         watchdogJob = scope.launch {
             while (isActive) {
                 delay(1_000L)
@@ -1165,6 +1217,51 @@ class OnlineMultiplayerManager(
                 if (match.isMatchFinished) break
 
                 val now = System.currentTimeMillis()
+
+                // 1. Per-turn 30s countdown check
+                val turnElapsedSec = ((now - turnStartedAtMs) / 1_000L).toInt().coerceAtLeast(0)
+                val turnRemaining = (TURN_TIME_LIMIT_SECONDS - turnElapsedSec).coerceAtLeast(0)
+                if (match.isMyTurn && turnElapsedSec >= TURN_TIME_LIMIT_SECONDS) {
+                    val timeoutMsg = OnlineJson.codec.encodeToString(
+                        ControlMsg(
+                            type = ControlType.TURN_TIMEOUT,
+                            senderId = myClientId,
+                            nickname = match.myNickname,
+                            roomId = match.roomId,
+                            matchId = match.matchId,
+                        ),
+                    )
+                    transport.publish(OnlineTopics.roomControl(match.roomId), timeoutMsg, qos = 1)
+                    val lost = match.copy(
+                        turnRemainingSeconds = 0,
+                        endReason = OnlineMatchEndReason.YOU_TURN_TIMEOUT,
+                        winnerSide = match.mySide.opponent(),
+                        opponentTimeoutSeconds = null,
+                    )
+                    _activeMatch.value = lost
+                    _events.tryEmit(OnlineUiEvent.MoveHaptic(isLocalWin = false, isMatchEnd = true))
+                    recordOutcomeOnce(match.matchId, OnlineOutcome.LOSS)
+                    break
+                } else if (!match.isMyTurn &&
+                    turnElapsedSec >= TURN_TIME_LIMIT_SECONDS + OPPONENT_TURN_GRACE_SECONDS
+                ) {
+                    val won = match.copy(
+                        turnRemainingSeconds = 0,
+                        endReason = OnlineMatchEndReason.OPPONENT_TURN_TIMEOUT,
+                        winnerSide = match.mySide,
+                        opponentTimeoutSeconds = null,
+                    )
+                    _activeMatch.value = won
+                    _events.tryEmit(OnlineUiEvent.MoveHaptic(isLocalWin = false, isMatchEnd = true))
+                    recordOutcomeOnce(match.matchId, OnlineOutcome.WIN)
+                    break
+                } else if (match.turnRemainingSeconds != turnRemaining) {
+                    _activeMatch.update { current ->
+                        current?.copy(turnRemainingSeconds = turnRemaining)
+                    }
+                }
+
+                // 2. Opponent presence / disconnect 30s timeout check
                 val silentTooLong = (now - lastOpponentBeatMs) >= SILENCE_THRESHOLD_MS
 
                 if (opponentReportedAwayOrOffline || silentTooLong) {
@@ -1173,22 +1270,27 @@ class OnlineMultiplayerManager(
                     }
                     val remaining = computeRemainingTimeoutSeconds(now)
                     if (remaining <= 0) {
-                        val timedOut = match.copy(
+                        val latestMatch = _activeMatch.value ?: break
+                        if (latestMatch.isMatchFinished) break
+                        val timedOut = latestMatch.copy(
                             opponentPresence = OpponentPresenceKind.DISCONNECTED,
                             opponentTimeoutSeconds = 0,
                             endReason = OnlineMatchEndReason.OPPONENT_TIMEOUT,
-                            winnerSide = match.mySide,
+                            winnerSide = latestMatch.mySide,
                         )
                         _activeMatch.value = timedOut
-                        recordOutcomeOnce(match.matchId, OnlineOutcome.WIN)
+                        recordOutcomeOnce(latestMatch.matchId, OnlineOutcome.WIN)
                         break
                     } else {
-                        val kind = if (match.opponentPresence == OpponentPresenceKind.AWAY) {
+                        val latestMatch = _activeMatch.value ?: break
+                        val kind = if (latestMatch.opponentPresence == OpponentPresenceKind.AWAY) {
                             OpponentPresenceKind.AWAY
                         } else {
                             OpponentPresenceKind.DISCONNECTED
                         }
-                        if (match.opponentTimeoutSeconds != remaining || match.opponentPresence != kind) {
+                        if (latestMatch.opponentTimeoutSeconds != remaining ||
+                            latestMatch.opponentPresence != kind
+                        ) {
                             _activeMatch.update { current ->
                                 current?.copy(
                                     opponentPresence = kind,
@@ -1200,6 +1302,11 @@ class OnlineMultiplayerManager(
                 }
             }
         }
+    }
+
+    private fun computeTurnRemainingSeconds(startMs: Long, nowMs: Long = System.currentTimeMillis()): Int {
+        val elapsedSec = ((nowMs - startMs) / 1_000L).toInt().coerceAtLeast(0)
+        return (TURN_TIME_LIMIT_SECONDS - elapsedSec).coerceAtLeast(0)
     }
 
     private fun computeRemainingTimeoutSeconds(nowMs: Long = System.currentTimeMillis()): Int {

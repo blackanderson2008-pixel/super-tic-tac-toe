@@ -38,8 +38,13 @@ sealed interface GameUiState {
         val isAiThinking: Boolean = false,
         val showResultDialog: Boolean = false,
         val canUndo: Boolean = false,
+        val turnRemainingSeconds: Int = GameViewModel.TURN_TIME_LIMIT_SECONDS,
+        val timeoutWinner: Player? = null,
         val preferences: AppPreferences = AppPreferences(),
-    ) : GameUiState
+    ) : GameUiState {
+        val isMatchEnded: Boolean
+            get() = gameState.isFinished || timeoutWinner != null
+    }
 }
 
 enum class GameHapticEvent {
@@ -55,6 +60,8 @@ class GameViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val ai: UltimateTttAi,
     private val aiMinDelayMs: Long = 260L,
+    private val turnTimerEnabled: Boolean = true,
+    private val turnTimeLimitSeconds: Int = TURN_TIME_LIMIT_SECONDS,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<GameUiState>(GameUiState.Loading)
@@ -65,6 +72,7 @@ class GameViewModel(
 
     private var latestPreferences = AppPreferences()
     private var aiJob: Job? = null
+    private var turnTimerJob: Job? = null
     private var resultRecordedForMatch = false
 
     init {
@@ -89,6 +97,7 @@ class GameViewModel(
 
     fun loadInitialGame() {
         aiJob?.cancel()
+        turnTimerJob?.cancel()
         resultRecordedForMatch = false
         _uiState.value = GameUiState.Loading
         viewModelScope.launch {
@@ -107,6 +116,8 @@ class GameViewModel(
                 publishGameState(restored, isAiThinking = false, showResultDialog = false)
                 if (restored.isAiTurn) {
                     triggerAiTurn(restored)
+                } else if (!restored.isFinished) {
+                    startTurnTimer()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -118,11 +129,12 @@ class GameViewModel(
 
     fun onCellClick(boardIndex: Int, cellIndex: Int) {
         val current = _uiState.value as? GameUiState.Content ?: return
-        if (current.isAiThinking || current.gameState.isAiTurn || current.gameState.isFinished) return
+        if (current.isAiThinking || current.gameState.isAiTurn || current.isMatchEnded) return
 
         val previousState = current.gameState
         val nextState = UltimateTttEngine.tryApplyMove(previousState, boardIndex, cellIndex) ?: return
 
+        turnTimerJob?.cancel()
         emitMoveHaptic(previousState, nextState, boardIndex)
         publishGameState(
             state = nextState,
@@ -133,6 +145,8 @@ class GameViewModel(
 
         if (nextState.isAiTurn) {
             triggerAiTurn(nextState)
+        } else if (!nextState.isFinished) {
+            startTurnTimer()
         }
     }
 
@@ -143,6 +157,7 @@ class GameViewModel(
         if (stepsToUndo <= 0) return
 
         aiJob?.cancel()
+        turnTimerJob?.cancel()
         val previous = UltimateTttEngine.undo(state, stepsToUndo)
         if (previous.status is GameStatus.InProgress) {
             resultRecordedForMatch = false
@@ -152,6 +167,9 @@ class GameViewModel(
             isAiThinking = false,
             showResultDialog = false,
         )
+        if (!previous.isFinished && !previous.isAiTurn) {
+            startTurnTimer()
+        }
         viewModelScope.launch {
             try {
                 matchRepository.saveOngoingMatch(previous)
@@ -167,6 +185,7 @@ class GameViewModel(
         val current = _uiState.value as? GameUiState.Content
         val config = current?.gameState?.config ?: initialConfig
         aiJob?.cancel()
+        turnTimerJob?.cancel()
         resultRecordedForMatch = false
 
         val fresh = UltimateTttEngine.newGame(config)
@@ -186,6 +205,8 @@ class GameViewModel(
         }
         if (fresh.isAiTurn) {
             triggerAiTurn(fresh)
+        } else {
+            startTurnTimer()
         }
     }
 
@@ -197,7 +218,7 @@ class GameViewModel(
 
     fun onShowResultDialog() {
         _uiState.update { current ->
-            if (current is GameUiState.Content && current.gameState.isFinished) {
+            if (current is GameUiState.Content && current.isMatchEnded) {
                 current.copy(showResultDialog = true)
             } else {
                 current
@@ -276,12 +297,66 @@ class GameViewModel(
                     showResultDialog = nextState.isFinished,
                 )
                 persistOrRecord(nextState)
+                if (!nextState.isFinished) {
+                    startTurnTimer()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 _uiState.update { current ->
                     if (current is GameUiState.Content) current.copy(isAiThinking = false) else current
                 }
+            }
+        }
+    }
+
+    private fun startTurnTimer() {
+        turnTimerJob?.cancel()
+        if (!turnTimerEnabled) return
+        turnTimerJob = viewModelScope.launch {
+            var remaining = turnTimeLimitSeconds
+            _uiState.update { current ->
+                if (current is GameUiState.Content) {
+                    current.copy(turnRemainingSeconds = remaining)
+                } else {
+                    current
+                }
+            }
+            while (remaining > 0) {
+                delay(1_000L)
+                remaining--
+                val current = _uiState.value as? GameUiState.Content ?: return@launch
+                if (current.isMatchEnded || current.isAiThinking) return@launch
+                if (remaining == 0) {
+                    val winner = current.gameState.currentPlayer.opponent()
+                    _uiState.value = current.copy(
+                        turnRemainingSeconds = 0,
+                        timeoutWinner = winner,
+                        showResultDialog = true,
+                    )
+                    if (latestPreferences.hapticsEnabled) {
+                        _hapticEvents.tryEmit(GameHapticEvent.GAME_FINISHED)
+                    }
+                    persistTimeoutResult(current.gameState, winner)
+                    return@launch
+                } else {
+                    _uiState.value = current.copy(turnRemainingSeconds = remaining)
+                }
+            }
+        }
+    }
+
+    private fun persistTimeoutResult(state: GameState, winner: Player) {
+        viewModelScope.launch {
+            try {
+                if (!resultRecordedForMatch) {
+                    resultRecordedForMatch = true
+                    matchRepository.recordMatchResult(state, timeoutWinner = winner)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Non-fatal
             }
         }
     }
@@ -296,6 +371,8 @@ class GameViewModel(
             isAiThinking = isAiThinking,
             showResultDialog = showResultDialog,
             canUndo = computeUndoSteps(state) > 0,
+            turnRemainingSeconds = turnTimeLimitSeconds,
+            timeoutWinner = null,
             preferences = latestPreferences,
         )
     }
@@ -347,10 +424,13 @@ class GameViewModel(
 
     override fun onCleared() {
         aiJob?.cancel()
+        turnTimerJob?.cancel()
         super.onCleared()
     }
 
     companion object {
+        const val TURN_TIME_LIMIT_SECONDS: Int = 30
+
         fun factory(
             container: AppContainer,
             initialConfig: GameConfig,

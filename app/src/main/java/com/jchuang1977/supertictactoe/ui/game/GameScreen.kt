@@ -60,6 +60,7 @@ import com.jchuang1977.supertictactoe.ui.game.components.GameResultDialog
 import com.jchuang1977.supertictactoe.ui.game.components.GlobalBoardView
 import com.jchuang1977.supertictactoe.ui.game.components.PlayerMarkCanvas
 import com.jchuang1977.supertictactoe.ui.game.components.RulesBottomSheet
+import com.jchuang1977.supertictactoe.ui.game.components.TurnTimerChip
 import com.jchuang1977.supertictactoe.ui.game.components.boardPositionNameRes
 import com.jchuang1977.supertictactoe.ui.game.components.difficultyNameRes
 import com.jchuang1977.supertictactoe.ui.settings.SettingsBottomSheet
@@ -96,7 +97,7 @@ fun GameScreen(
         onUndo = viewModel::onUndo,
         onRequestRestart = {
             val content = uiState as? GameUiState.Content
-            if (content != null && content.gameState.moveCount > 0 && !content.gameState.isFinished) {
+            if (content != null && content.gameState.moveCount > 0 && !content.isMatchEnded) {
                 showRestartConfirm = true
             } else {
                 viewModel.onRestart()
@@ -107,9 +108,10 @@ fun GameScreen(
     )
 
     val content = uiState as? GameUiState.Content
-    if (content != null && content.showResultDialog && content.gameState.isFinished) {
+    if (content != null && content.showResultDialog && content.isMatchEnded) {
         GameResultDialog(
             gameState = content.gameState,
+            timeoutWinner = content.timeoutWinner,
             onPlayAgain = viewModel::onRestart,
             onInspectBoard = viewModel::onDismissResultDialog,
             onBackHome = onNavigateBack,
@@ -224,7 +226,7 @@ fun GameContent(
             if (contentState != null) {
                 GameBottomBar(
                     canUndo = contentState.canUndo,
-                    isFinished = contentState.gameState.isFinished,
+                    isFinished = contentState.isMatchEnded,
                     onUndo = onUndo,
                     onRestart = onRequestRestart,
                     onShowResult = onShowResultDialog,
@@ -284,6 +286,8 @@ fun GameContent(
                         TurnStatusBanner(
                             gameState = uiState.gameState,
                             isAiThinking = uiState.isAiThinking,
+                            turnRemainingSeconds = uiState.turnRemainingSeconds,
+                            timeoutWinner = uiState.timeoutWinner,
                             modifier = Modifier
                                 .widthIn(max = 520.dp)
                                 .fillMaxWidth(),
@@ -292,7 +296,9 @@ fun GameContent(
                         // Panoramic 9x9 Ultimate Tic-Tac-Toe Board (all 9 local boards always visible)
                         GlobalBoardView(
                             gameState = uiState.gameState,
-                            isInputEnabled = !uiState.isAiThinking && !uiState.gameState.isAiTurn,
+                            isInputEnabled = !uiState.isAiThinking &&
+                                !uiState.gameState.isAiTurn &&
+                                !uiState.isMatchEnded,
                             onCellClick = onCellClick,
                             modifier = Modifier
                                 .weight(1f)
@@ -317,31 +323,47 @@ fun GameContent(
 private fun TurnStatusBanner(
     gameState: GameState,
     isAiThinking: Boolean,
+    turnRemainingSeconds: Int,
+    timeoutWinner: Player?,
     modifier: Modifier = Modifier,
 ) {
     val spacing = SuperTttTheme.spacing
     val gameColors = SuperTttTheme.gameColors
-    val activePlayer = when (val status = gameState.status) {
-        is GameStatus.Won -> status.winner
-        GameStatus.Draw -> null
-        GameStatus.InProgress -> gameState.currentPlayer
+    val isEnded = gameState.isFinished || timeoutWinner != null
+    val activePlayer = when {
+        timeoutWinner != null -> timeoutWinner
+        gameState.status is GameStatus.Won -> gameState.status.winner
+        gameState.status is GameStatus.Draw -> null
+        else -> gameState.currentPlayer
     }
 
-    val primaryLine = when (val status = gameState.status) {
-        is GameStatus.Won -> when (gameState.config.mode) {
-            GameMode.PVE -> if (status.winner == gameState.config.humanPlayer) {
+    val primaryLine = when {
+        timeoutWinner != null -> when (gameState.config.mode) {
+            GameMode.PVE -> if (timeoutWinner == gameState.config.humanPlayer) {
+                stringResource(R.string.game_status_you_win)
+            } else {
+                stringResource(R.string.game_status_you_timeout)
+            }
+            GameMode.PVP -> if (timeoutWinner == Player.O) {
+                stringResource(R.string.game_status_timeout_x)
+            } else {
+                stringResource(R.string.game_status_timeout_o)
+            }
+        }
+        gameState.status is GameStatus.Won -> when (gameState.config.mode) {
+            GameMode.PVE -> if (gameState.status.winner == gameState.config.humanPlayer) {
                 stringResource(R.string.game_status_you_win)
             } else {
                 stringResource(R.string.game_status_ai_wins)
             }
-            GameMode.PVP -> if (status.winner == Player.X) {
+            GameMode.PVP -> if (gameState.status.winner == Player.X) {
                 stringResource(R.string.game_status_won_x)
             } else {
                 stringResource(R.string.game_status_won_o)
             }
         }
-        GameStatus.Draw -> stringResource(R.string.game_status_draw)
-        GameStatus.InProgress -> when {
+        gameState.status is GameStatus.Draw -> stringResource(R.string.game_status_draw)
+        else -> when {
             isAiThinking -> stringResource(R.string.game_turn_ai_thinking, gameState.currentPlayer.name)
             gameState.config.mode == GameMode.PVE -> stringResource(
                 R.string.game_turn_your,
@@ -352,16 +374,14 @@ private fun TurnStatusBanner(
         }
     }
 
-    val directiveLine = when (gameState.status) {
-        is GameStatus.Won, GameStatus.Draw -> stringResource(R.string.game_move_count, gameState.moveCount)
-        GameStatus.InProgress -> when {
-            gameState.moveCount == 0 -> stringResource(R.string.game_hint_first_move)
-            gameState.activeBoardIndex == null -> stringResource(R.string.game_hint_free_move)
-            else -> stringResource(
-                R.string.game_hint_target_board,
-                stringResource(boardPositionNameRes(gameState.activeBoardIndex)),
-            )
-        }
+    val directiveLine = when {
+        isEnded -> stringResource(R.string.game_move_count, gameState.moveCount)
+        gameState.moveCount == 0 -> stringResource(R.string.game_hint_first_move)
+        gameState.activeBoardIndex == null -> stringResource(R.string.game_hint_free_move)
+        else -> stringResource(
+            R.string.game_hint_target_board,
+            stringResource(boardPositionNameRes(gameState.activeBoardIndex)),
+        )
     }
 
     Surface(
@@ -369,8 +389,8 @@ private fun TurnStatusBanner(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
-            width = if (gameState.isFreeMove) 1.5.dp else 1.dp,
-            color = if (gameState.isFreeMove) {
+            width = if (gameState.isFreeMove && !isEnded) 1.5.dp else 1.dp,
+            color = if (gameState.isFreeMove && !isEnded) {
                 gameColors.activeBoardBorder
             } else {
                 MaterialTheme.colorScheme.outlineVariant
@@ -419,33 +439,45 @@ private fun TurnStatusBanner(
                     text = primaryLine,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = directiveLine,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            if (gameState.isFreeMove) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = gameColors.activeBoardBadgeBg,
-                ) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                if (!isEnded) {
+                    TurnTimerChip(secondsLeft = turnRemainingSeconds)
+                }
+                if (gameState.isFreeMove && !isEnded) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = gameColors.activeBoardBadgeBg,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.game_free_move_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = gameColors.activeBoardBadgeText,
+                            modifier = Modifier.padding(horizontal = spacing.sm, vertical = 2.dp),
+                        )
+                    }
+                } else {
                     Text(
-                        text = stringResource(R.string.game_free_move_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = gameColors.activeBoardBadgeText,
-                        modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs),
+                        text = stringResource(R.string.game_move_count, gameState.moveCount),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            } else {
-                Text(
-                    text = stringResource(R.string.game_move_count, gameState.moveCount),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

@@ -35,7 +35,7 @@ export const PUBLIC_BROKERS = [
 │   ├── discover                 # 新進入大廳的玩家廣播 DISCOVER 詢問開放中房間
 │   └── events                   # 公開房廣播 ROOM_STATUS (open: true / false)
 └── rooms/{roomId}/
-    ├── control                  # QoS 1: JOIN, COMMIT, NONCE_B, REVEAL_A, READY, RESIGN, DRAW_*, REMATCH_REQ
+    ├── control                  # QoS 1: JOIN, COMMIT, NONCE_B, REVEAL_A, READY, RESIGN, TURN_TIMEOUT, DRAW_*, REMATCH_REQ
     ├── moves                    # QoS 1: 每手動作 { matchId, ply, action, stateHash }
     ├── sync                     # QoS 1: 斷線重連補步 SYNC_REQ / SYNC_RES
     └── presence/{clientId}      # QoS 1 + Retain + LWT: { clientId, nickname, online, state, matchId, ply, stateHash, ts }
@@ -114,6 +114,20 @@ sequenceDiagram
 
 **已結束對局狀態保護：**
 - 對局已結束（例如已因 `OPPONENT_TIMEOUT` 判勝）後，收到殘留的 `SYNC_REQ / SYNC_RES` 封包時**不可**再覆寫對手在線狀態，避免出現「對手在線卻顯示逾時獲勝」的矛盾顯示。
+
+---
+
+### 1.6 每手落子倒數計時（Turn Timer，30 秒）與防誤判規則
+
+為避免對局陷入無限長考，單機與線上模式統一實作 **每手 30 秒倒數計時**：
+
+| 項目 | 規格 | 目的 |
+| :--- | :--- | :--- |
+| **單手時限** | 預設 **30 秒**，開局及每次落子（含單機悔棋／重開）後重置為 `30s` | 保持明快對戰節奏 |
+| **畫面倒數顯示** | 回合狀態列固定顯示計時膠囊（`Timer` 圖示＋等寬數字 `tnum`），三段色階：`11~30s` 一般、`6~10s` 琥珀警示、`0~5s` 紅色緊急 | 一眼掌握剩餘秒數且數字不跳動、不觸發整個棋盤重繪 |
+| **輪到己方歸零** | 立即結束對局判負，線上模式同步於 `rooms/{roomId}/control` 發送 `TURN_TIMEOUT` | 讓對手零延遲收到判勝結果 |
+| **對手逾時寬限期** | 線上模式觀察對手倒數歸零時，畫面停在 `0s` 並保留 **2 秒網路寬限期**（總計 32 秒）後才單邊判勝 | 防止對手於最後 0.5 秒合法落子，卻因 Wi-Fi 延遲或雙機時鐘誤差被誤判逾時 |
+| **斷線重返續算** | 本地線上存檔（`SavedOnlineSession`）一併紀錄 `turnStartedAtMs` | 重返原房間時接續剩餘秒數，避免藉由重進房間無限洗白 30 秒 |
 
 **「放棄」即時通知規則：**
 - 玩家在大廳點擊「放棄」未結束對局時，必須臨時連線該房間 `control` 頻道發送 `RESIGN`，再清除本地存檔。

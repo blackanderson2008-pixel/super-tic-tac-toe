@@ -27,6 +27,7 @@ import com.jchuang1977.supertictactoe.ui.theme.SuperTttTheme
 @Composable
 fun GameResultDialog(
     gameState: GameState,
+    timeoutWinner: Player? = null,
     onPlayAgain: () -> Unit,
     onInspectBoard: () -> Unit,
     onBackHome: () -> Unit,
@@ -35,8 +36,27 @@ fun GameResultDialog(
     val spacing = SuperTttTheme.spacing
     val status = gameState.status
 
-    val title = when (status) {
-        is GameStatus.Won -> when (gameState.config.mode) {
+    val effectiveWinner: Player? = when (status) {
+        is GameStatus.Won -> status.winner
+        GameStatus.Draw -> null
+        GameStatus.InProgress -> timeoutWinner
+    }
+    if (status is GameStatus.InProgress && timeoutWinner == null) return
+
+    val title = when {
+        timeoutWinner != null -> when (gameState.config.mode) {
+            GameMode.PVE -> if (timeoutWinner == gameState.config.humanPlayer) {
+                stringResource(R.string.game_status_you_win)
+            } else {
+                stringResource(R.string.game_status_you_timeout)
+            }
+            GameMode.PVP -> if (timeoutWinner == Player.O) {
+                stringResource(R.string.game_status_timeout_x)
+            } else {
+                stringResource(R.string.game_status_timeout_o)
+            }
+        }
+        status is GameStatus.Won -> when (gameState.config.mode) {
             GameMode.PVE -> if (status.winner == gameState.config.humanPlayer) {
                 stringResource(R.string.game_status_you_win)
             } else {
@@ -48,23 +68,22 @@ fun GameResultDialog(
                 stringResource(R.string.game_status_won_o)
             }
         }
-        GameStatus.Draw -> stringResource(R.string.game_status_draw)
-        GameStatus.InProgress -> return
+        else -> stringResource(R.string.game_status_draw)
     }
 
-    val subtitle = when (status) {
-        is GameStatus.Won -> stringResource(R.string.game_result_subtitle_win, gameState.moveCount)
-        GameStatus.Draw -> stringResource(R.string.game_result_subtitle_draw, gameState.moveCount)
-        GameStatus.InProgress -> ""
+    val subtitle = when {
+        timeoutWinner != null -> stringResource(R.string.game_result_subtitle_timeout, gameState.moveCount)
+        status is GameStatus.Won -> stringResource(R.string.game_result_subtitle_win, gameState.moveCount)
+        else -> stringResource(R.string.game_result_subtitle_draw, gameState.moveCount)
     }
 
     AlertDialog(
         onDismissRequest = onInspectBoard,
         icon = {
-            if (status is GameStatus.Won) {
-                val color = if (status.winner == Player.X) gameColors.playerX else gameColors.playerO
+            if (effectiveWinner != null) {
+                val color = if (effectiveWinner == Player.X) gameColors.playerX else gameColors.playerO
                 PlayerMarkCanvas(
-                    player = status.winner,
+                    player = effectiveWinner,
                     color = color,
                     strokeFraction = 0.16f,
                     insetFraction = 0.15f,

@@ -44,6 +44,7 @@ object ControlType {
     const val NONCE_B = "NONCE_B"
     const val REVEAL_A = "REVEAL_A"
     const val RESIGN = "RESIGN"
+    const val TURN_TIMEOUT = "TURN_TIMEOUT"
     const val REMATCH_REQ = "REMATCH_REQ"
     const val REMATCH_ACCEPT = "REMATCH_ACCEPT"
 }
